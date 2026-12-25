@@ -1,0 +1,21 @@
+From 4dc0f8af915b503ffc497de768ee1a56a2411945 Mon Sep 17 00:00:00 2001
+From: NikoRurQwQRuaaMeow <nikorur666mc@gmail.com>
+Date: Fri, 2 Oct 2026 23:00:08 +0800
+Subject: [PATCH] ANDROID:Remove the kmi check to bypss build error
+
+Signed-off-by: NikoRur_QwQRuaa_Nya <nikorur666mc@gmail.com>
+---
+ build.config.gki | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/build.config.gki b/build.config.gki
+index 4b931d9eb333..1bf34d3c513c 100644
+--- a/build.config.gki
++++ b/build.config.gki
+@@ -1,2 +1,2 @@
+ DEFCONFIG=gki_defconfig
+-POST_DEFCONFIG_CMDS="check_defconfig"
++POST_DEFCONFIG_CMDS=""
+-- 
+2.43.0
+

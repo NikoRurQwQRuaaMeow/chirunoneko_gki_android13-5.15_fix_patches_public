@@ -1,0 +1,78 @@
+From 70e3f4521294ea25fc155ef08044230749b3705f Mon Sep 17 00:00:00 2001
+From: NikoRurQwQRuaaMeow <nikorur666mc@gmail.com>
+Date: Mon, 21 Dec 2026 13:30:34 +0800
+Subject: [PATCH] usb: dwc3: gadget: Keep vendor kretprobe targets out of line
+
+Qualcomm's prebuilt dwc3-msm module registers kretprobes by name on
+__dwc3_gadget_start, dwc3_gadget_conndone_interrupt and
+dwc3_gadget_init_{in,out}_endpoint. The 5.15 module rewrites the GSI
+event buffer addresses from the __dwc3_gadget_start hook and does the
+DBM/GSI speed setup from the conndone hook.
+
+With LTO these static functions are inlined into their callers, so the
+symbols disappear from kallsyms and every registration fails with
+-ENOENT at boot. Mark them noinline so the vendor hooks attach the same
+way they do on the stock kernel.
+
+ThinLTO still promotes __dwc3_gadget_start to a static with a .llvm.
+suffix because it is called across the soft connect path, and kallsyms
+only strips the CFI '$' suffix, so the name lookup keeps failing. Give
+it external linkage so it keeps its plain name.
+
+Signed-off-by: NikoRurQwQRuaaMeow <nikorur666mc@gmail.com>
+---
+ drivers/usb/dwc3/gadget.c | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/usb/dwc3/gadget.c b/drivers/usb/dwc3/gadget.c
+index f832b3c3fe23..8565f0260478 100644
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -2574,7 +2574,7 @@ static int dwc3_gadget_run_stop(struct dwc3 *dwc, int is_on)
+ 
+ static void dwc3_gadget_disable_irq(struct dwc3 *dwc);
+ static void __dwc3_gadget_stop(struct dwc3 *dwc);
+-static int __dwc3_gadget_start(struct dwc3 *dwc);
++int __dwc3_gadget_start(struct dwc3 *dwc);
+ 
+ static int dwc3_gadget_soft_disconnect(struct dwc3 *dwc)
+ {
+@@ -2776,7 +2776,7 @@ static void dwc3_gadget_setup_nump(struct dwc3 *dwc)
+ 	dwc3_writel(dwc->regs, DWC3_DCFG, reg);
+ }
+ 
+-static int __dwc3_gadget_start(struct dwc3 *dwc)
++noinline int __dwc3_gadget_start(struct dwc3 *dwc)
+ {
+ 	struct dwc3_ep		*dep;
+ 	int			ret = 0;
+@@ -3072,7 +3072,7 @@ static int dwc3_gadget_init_control_endpoint(struct dwc3_ep *dep)
+ 	return 0;
+ }
+ 
+-static int dwc3_gadget_init_in_endpoint(struct dwc3_ep *dep)
++static noinline int dwc3_gadget_init_in_endpoint(struct dwc3_ep *dep)
+ {
+ 	struct dwc3 *dwc = dep->dwc;
+ 	u32 mdwidth;
+@@ -3121,7 +3121,7 @@ static int dwc3_gadget_init_in_endpoint(struct dwc3_ep *dep)
+ 	return dwc3_alloc_trb_pool(dep);
+ }
+ 
+-static int dwc3_gadget_init_out_endpoint(struct dwc3_ep *dep)
++static noinline int dwc3_gadget_init_out_endpoint(struct dwc3_ep *dep)
+ {
+ 	struct dwc3 *dwc = dep->dwc;
+ 	u32 mdwidth;
+@@ -4023,7 +4023,7 @@ static void dwc3_gadget_reset_interrupt(struct dwc3 *dwc)
+ 	dwc3_writel(dwc->regs, DWC3_DCFG, reg);
+ }
+ 
+-static void dwc3_gadget_conndone_interrupt(struct dwc3 *dwc)
++static noinline void dwc3_gadget_conndone_interrupt(struct dwc3 *dwc)
+ {
+ 	struct dwc3_ep		*dep;
+ 	int			ret;
+-- 
+2.43.0
+
