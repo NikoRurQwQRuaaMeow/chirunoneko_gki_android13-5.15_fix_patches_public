@@ -76,11 +76,23 @@ USB 控制器往 **IOVA 0** 写数据，SMMU 报翻译错误，高通的 arm_smm
 ### 修复
 
 - **0003**（Juhyung Park）：回退软复位。`dwc3_gadget_soft_connect()` 不再做 `CSftRst`，GSI 事件缓冲区地址不会被清掉。单独这一个就能修好这个崩溃。
-- **0004**：给 `__dwc3_gadget_start`、`dwc3_gadget_conndone_interrupt`、`dwc3_gadget_init_in_endpoint`、`dwc3_gadget_init_out_endpoint` 加 `noinline`，让高通的钩子和原厂一样能挂上（conndone 钩子还负责按连接速率配置 DBM/GSI）。
-  - ThinLTO 会把跨文件调用的 static 函数改名成 `xxx.llvm.<hash>`，而 kallsyms 只去掉 CFI 的 `$` 后缀，不去掉 `.llvm.`，所以只加 `noinline` 还不够。补丁同时把 `__dwc3_gadget_start` 改成非 static，保证它在 kallsyms 里是原名。
-  - 验证方法：`System.map` 里应该能看到 `T __dwc3_gadget_start`，并且开机日志里不再有这 4 个函数的 `register_kretprobe failed`。`trace_dwc3_*` 和 `ffs_*` 的失败原厂也有，可以忽略。
+- **0004**：给 `__dwc3_gadget_start`、`dwc3_gadget_run_stop`、`dwc3_gadget_conndone_interrupt`、`dwc3_gadget_init_in_endpoint`、`dwc3_gadget_init_out_endpoint` 加 `noinline`，让高通的钩子能挂上（`run_stop` 钩子在断开时停止传输、清理 GSI 事件缓冲区；conndone 钩子负责按连接速率配置 DBM/GSI）。
+  - ThinLTO 会把跨模块引用的 static 函数改名成 `xxx.llvm.<hash>`，而 kallsyms 只去掉 CFI 的 `$` 后缀，不去掉 `.llvm.`，所以只加 `noinline` 还不够。补丁同时把 `__dwc3_gadget_start` 和 `dwc3_gadget_run_stop` 改成非 static，保证它们在 kallsyms 里是原名。
+  - 验证方法：`System.map` 里应该能看到 `T __dwc3_gadget_start` 和 `T dwc3_gadget_run_stop`，并且开机日志里不再有这 5 个函数的 `register_kretprobe failed`。`trace_dwc3_*` 和 `ffs_*` 的失败可以忽略。
 
 dwc3 核心是内置在内核里的，不导出符号，所以这两个补丁都不影响 KMI，`Module.symvers` 不变。
+
+### 实测
+
+2026-12-27 在 ishtar（小米 13 Ultra）上临时引导测试，内核是带 0003 和 0004 的 ChirunoNeko 5.15.227：
+
+- RNDIS 开关 5 轮，每轮都正常连上，没有重启。
+- 经 `rndis0` 双向传输约 1 GB（约 300 / 350 Mbit/s），没有 SMMU 报错。
+- 还没测：手动拔插线、fuxi（小米 13）。
+
+### 更新记录
+
+- 2026-12-27：更新 0004。旧版会让 ThinLTO 把 `dwc3_gadget_run_stop` 改名，高通挂在它上面的钩子因此失效（开机日志里有 `register_kretprobe failed for dwc3_gadget_run_stop, returned -2`）。**已经打过旧版 0004 的请换成新版。**
 
 ## 来源与许可
 
